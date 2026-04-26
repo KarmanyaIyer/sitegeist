@@ -1050,6 +1050,16 @@ async function initApp() {
 	}
 }
 
+// Re-render when the sidebar becomes visible again after being hidden.
+// Chrome throttles rendering in hidden extension panels, so in-flight responses
+// may finish without being painted. Forcing a refresh on visibility restores them.
+document.addEventListener("visibilitychange", () => {
+	if (document.visibilityState === "visible") {
+		renderApp();
+		chatPanel?.agentInterface?.requestUpdate();
+	}
+});
+
 // Register custom user message renderer early, before any session loads
 registerUserMessageRenderer();
 
