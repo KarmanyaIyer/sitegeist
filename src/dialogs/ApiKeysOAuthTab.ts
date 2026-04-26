@@ -1,6 +1,12 @@
 import { Button } from "@mariozechner/mini-lit/dist/Button.js";
 import { getProviders } from "@mariozechner/pi-ai";
-import { getAppStorage, SettingsTab } from "@mariozechner/pi-web-ui";
+import {
+	type CustomProvider,
+	CustomProviderCard,
+	CustomProviderDialog,
+	getAppStorage,
+	SettingsTab,
+} from "@mariozechner/pi-web-ui";
 import { html, type TemplateResult } from "lit";
 import { Toast } from "../components/Toast.js";
 import {
@@ -35,10 +41,15 @@ const HIDDEN_PROVIDERS = new Set([
 	"kimi-coding",
 ]);
 
+// Side-effect imports to register custom elements
+void CustomProviderCard;
+void CustomProviderDialog;
+
 export class ApiKeysOAuthTab extends SettingsTab {
 	private oauthStatuses: Record<string, "none" | "logged-in" | "logging-in" | "error"> = {};
 	private oauthErrors: Record<string, string> = {};
 	private deviceCode: string | null = null;
+	private customProviders: CustomProvider[] = [];
 
 	getTabName(): string {
 		return "API Keys & OAuth";
@@ -46,7 +57,40 @@ export class ApiKeysOAuthTab extends SettingsTab {
 
 	override async connectedCallback() {
 		super.connectedCallback();
-		await this.loadOAuthStatuses();
+		await Promise.all([this.loadOAuthStatuses(), this.loadCustomProviders()]);
+	}
+
+	private async loadCustomProviders() {
+		try {
+			const storage = getAppStorage();
+			this.customProviders = await storage.customProviders.getAll();
+			this.requestUpdate();
+		} catch (error) {
+			console.error("Failed to load custom providers:", error);
+		}
+	}
+
+	private async addCustomProvider() {
+		await CustomProviderDialog.open(undefined, undefined, async () => {
+			await this.loadCustomProviders();
+		});
+	}
+
+	private async editCustomProvider(provider: CustomProvider) {
+		await CustomProviderDialog.open(provider, undefined, async () => {
+			await this.loadCustomProviders();
+		});
+	}
+
+	private async deleteCustomProvider(provider: CustomProvider) {
+		if (!confirm(`Delete provider "${provider.name}"?`)) return;
+		try {
+			const storage = getAppStorage();
+			await storage.customProviders.delete(provider.id);
+			await this.loadCustomProviders();
+		} catch (error) {
+			console.error("Failed to delete provider:", error);
+		}
 	}
 
 	private async loadOAuthStatuses() {
@@ -166,6 +210,49 @@ export class ApiKeysOAuthTab extends SettingsTab {
 		`;
 	}
 
+	private renderCustomProvidersSection(): TemplateResult {
+		return html`
+			<div class="flex flex-col gap-6">
+				<div class="flex items-center justify-between">
+					<div>
+						<h3 class="text-sm font-semibold text-foreground mb-2">Custom Providers</h3>
+						<p class="text-sm text-muted-foreground">
+							Add any OpenAI-compatible API (e.g. NVIDIA NIM) with a custom base URL and key.
+						</p>
+					</div>
+					${Button({
+						variant: "outline",
+						size: "sm",
+						children: "+ Add Provider",
+						onClick: () => this.addCustomProvider(),
+					})}
+				</div>
+				${
+					this.customProviders.length === 0
+						? html`
+								<div class="text-sm text-muted-foreground text-center py-6">
+									No custom providers yet. Use the dropdown above to add one.
+								</div>
+							`
+						: html`
+								<div class="flex flex-col gap-3">
+									${this.customProviders.map(
+										(provider) => html`
+											<custom-provider-card
+												.provider=${provider}
+												.isAutoDiscovery=${false}
+												.onEdit=${(p: CustomProvider) => this.editCustomProvider(p)}
+												.onDelete=${(p: CustomProvider) => this.deleteCustomProvider(p)}
+											></custom-provider-card>
+										`,
+									)}
+								</div>
+							`
+				}
+			</div>
+		`;
+	}
+
 	private renderApiKeysSection(): TemplateResult {
 		const providers = getProviders().filter((p) => !HIDDEN_PROVIDERS.has(p));
 
@@ -190,6 +277,8 @@ export class ApiKeysOAuthTab extends SettingsTab {
 				${this.renderOAuthSection()}
 				<div class="border-t border-border"></div>
 				${this.renderApiKeysSection()}
+				<div class="border-t border-border"></div>
+				${this.renderCustomProvidersSection()}
 			</div>
 		`;
 	}

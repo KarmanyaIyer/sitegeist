@@ -20,6 +20,18 @@ export class AboutTab extends SettingsTab {
 		await this.checkForUpdates();
 	}
 
+	private isNewerVersion(latest: string, current: string): boolean {
+		const latestParts = latest.split(".").map(Number);
+		const currentParts = current.split(".").map(Number);
+		for (let i = 0; i < Math.max(latestParts.length, currentParts.length); i++) {
+			const l = latestParts[i] || 0;
+			const c = currentParts[i] || 0;
+			if (l > c) return true;
+			if (l < c) return false;
+		}
+		return false;
+	}
+
 	private async checkForUpdates() {
 		try {
 			const response = await fetch("https://sitegeist.ai/uploads/version.json", {
@@ -29,7 +41,7 @@ export class AboutTab extends SettingsTab {
 			const currentVersion = chrome.runtime.getManifest().version;
 
 			this.latestVersion = data.version;
-			this.updateAvailable = data.version !== currentVersion;
+			this.updateAvailable = this.isNewerVersion(data.version, currentVersion);
 			this.checking = false;
 		} catch (err) {
 			console.warn("[AboutTab] Failed to check for updates:", err);
