@@ -460,6 +460,15 @@ const createAgent = async (initialState?: Partial<AgentState>, shouldSave = true
 			}
 
 			renderApp();
+
+			// After agent_end, isStreaming becomes false only after all listeners settle.
+			// Schedule one final render so the stable message list is shown correctly.
+			if (event.type === "agent_end") {
+				requestAnimationFrame(() => {
+					chatPanel.agentInterface?.requestUpdate();
+					renderApp();
+				});
+			}
 		});
 	}
 
